@@ -24,6 +24,7 @@ type Order struct {
 }
 
 // NewOrder собирает заказ из hold'ов. Правила: 1..4 hold, все usable, один пользователь, одно мероприятие.
+// Сумма — Σ цен, зафиксированных в hold'ах; hold без цены (сектор без ценовой политики) стоит pricePerSeatMinor.
 func NewOrder(holds []Hold, userID uuid.UUID, idempotencyKey string, pricePerSeatMinor int64, now time.Time) (Order, error) {
 	if len(holds) == 0 {
 		return Order{}, fmt.Errorf("%w: пустой список hold_ids", api.ErrValidation)
@@ -56,8 +57,12 @@ func NewOrder(holds []Hold, userID uuid.UUID, idempotencyKey string, pricePerSea
 		}
 		o.HoldIDs = append(o.HoldIDs, h.ID)
 		o.SeatIDs = append(o.SeatIDs, h.SeatID)
+		if h.PriceMinor != nil {
+			o.AmountMinor += *h.PriceMinor
+		} else {
+			o.AmountMinor += pricePerSeatMinor
+		}
 	}
-	o.AmountMinor = int64(len(holds)) * pricePerSeatMinor
 	return o, nil
 }
 

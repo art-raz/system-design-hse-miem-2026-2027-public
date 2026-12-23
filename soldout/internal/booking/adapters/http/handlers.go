@@ -28,6 +28,25 @@ func (h *Handler) Mount(r chi.Router) {
 	r.Post("/v1/orders", h.createOrder)
 	r.Get("/v1/orders/{id}", h.getOrder)
 	r.Post("/v1/orders/{id}/pay", h.payOrder)
+	r.Get("/v1/events/{id}/sectors/{sector_id}/price", h.sectorPrice)
+}
+
+func (h *Handler) sectorPrice(w http.ResponseWriter, r *http.Request) {
+	id, ok := parseID(w, r)
+	if !ok {
+		return
+	}
+	sectorID, err := uuid.Parse(chi.URLParam(r, "sector_id"))
+	if err != nil {
+		httpx.WriteError(w, r, httpx.NewError(http.StatusBadRequest, "bad_request", "sector_id должен быть UUID"))
+		return
+	}
+	price, err := h.svc.SectorPrice(r.Context(), id, sectorID)
+	if err != nil {
+		httpx.WriteError(w, r, mapErr(err))
+		return
+	}
+	httpx.JSON(w, http.StatusOK, price)
 }
 
 type holdRequest struct {
@@ -153,6 +172,8 @@ func mapErr(err error) error {
 		return httpx.Wrap(http.StatusUnprocessableEntity, "seat_not_in_event", err)
 	case errors.Is(err, api.ErrAdmissionRequired):
 		return httpx.Wrap(http.StatusUnauthorized, "admission_required", err)
+	case errors.Is(err, api.ErrNoPricing):
+		return httpx.Wrap(http.StatusNotFound, "no_pricing", err)
 	case errors.Is(err, api.ErrHoldNotFound), errors.Is(err, api.ErrOrderNotFound):
 		return httpx.Wrap(http.StatusNotFound, "not_found", err)
 	case errors.Is(err, catalogapi.ErrEventNotFound), errors.Is(err, catalogapi.ErrSeatNotFound):

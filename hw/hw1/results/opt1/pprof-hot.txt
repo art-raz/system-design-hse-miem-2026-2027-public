@@ -1,0 +1,25 @@
+File: opt1
+Build ID: 5f4598a0e53dbae972f2968a3c39f81ed63651b2
+Type: cpu
+Time: 2026-12-23 23:07:17 MSK
+Duration: 20.01s, Total samples = 7.33s (36.64%)
+Showing nodes accounting for 4.81s, 65.62% of 7.33s total
+Dropped 451 nodes (cum <= 0.04s)
+      flat  flat%   sum%        cum   cum%
+     1.35s 18.42% 18.42%      1.35s 18.42%  internal/runtime/syscall/linux.Syscall6
+     0.18s  2.46% 20.87%      0.20s  2.73%  context.value
+     0.18s  2.46% 23.33%      0.18s  2.46%  runtime.futex
+     0.10s  1.36% 24.69%      0.10s  1.36%  runtime.memmove
+     0.08s  1.09% 25.78%      0.08s  1.09%  runtime.nanotime (inline)
+     0.07s  0.95% 26.74%      0.07s  0.95%  internal/runtime/maps.(*Map).Used (inline)
+     0.07s  0.95% 27.69%      0.10s  1.36%  runtime.mallocgcSmallScanNoHeaderSC2
+     0.06s  0.82% 28.51%      0.15s  2.05%  regexp.(*Regexp).tryBacktrack
+     0.06s  0.82% 29.33%      0.06s  0.82%  regexp/syntax.(*Inst).MatchRunePos
+     0.05s  0.68% 30.01%      0.12s  1.64%  github.com/jackc/pgx/v5/pgxpool.(*Conn).Release
+     0.05s  0.68% 30.70%      0.05s  0.68%  internal/runtime/maps.ctrlGroup.matchH2 (inline)
+     0.05s  0.68% 31.38%      0.05s  0.68%  time.runtimeNow
+     0.04s  0.55% 31.92%      0.04s  0.55%  context.(*valueCtx).Done
+     0.04s  0.55% 32.47%      0.04s  0.55%  fmt.(*fmt).fmtInteger
+     0.04s  0.55% 33.02%      4.82s 65.76%  github.com/nikolaysavelev/soldout/internal/platform/httpx.Instrument.1.1
+     0.04s  0.55% 33.56%      0.04s  0.55%  github.com/prometheus/client_golang/prometheus.(*histogram).findBucket
+     0.04s  0.55% 34.11%      0.04s  0.55%  github.com/prometheus/client_golang/prometheus.(*histogramCounts).observe

@@ -1,0 +1,9 @@
+ calls | total_ms | mean_ms |                                           query                                            
+-------+----------+---------+--------------------------------------------------------------------------------------------
+  9370 |   6748.0 |    0.72 | /* booking.count_sector_taken */ SELECT count(*) FROM holds WHERE event_id = $1 AND seat_i
+  6973 |    734.1 |    0.11 | /* booking.insert_hold */ INSERT INTO holds (id, event_id, seat_id, user_id, status, expir
+  8402 |    430.7 |    0.05 | /* queue.insert_admission */ INSERT INTO admissions (token, event_id, user_id, issued_at, 
+  7963 |    323.8 |    0.04 | /* catalog.projection_upsert */ INSERT INTO catalog_seat_state (event_id, seat_id, sector_
+  8560 |    236.2 |    0.03 | /* catalog.bump_sector_version */ INSERT INTO catalog_sector_version (event_id, sector_id,
+(5 rows)
+

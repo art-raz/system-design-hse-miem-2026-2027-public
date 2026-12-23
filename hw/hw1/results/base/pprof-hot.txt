@@ -1,0 +1,25 @@
+File: base
+Build ID: 854491ad461722af144a8b66f772798967915844
+Type: cpu
+Time: 2026-12-23 22:55:05 MSK
+Duration: 20s, Total samples = 6.97s (34.85%)
+Showing nodes accounting for 4.41s, 63.27% of 6.97s total
+Dropped 476 nodes (cum <= 0.03s)
+      flat  flat%   sum%        cum   cum%
+     1.46s 20.95% 20.95%      1.46s 20.95%  internal/runtime/syscall/linux.Syscall6
+     0.40s  5.74% 26.69%      0.40s  5.74%  runtime.futex
+     0.11s  1.58% 28.26%      0.13s  1.87%  context.value
+     0.11s  1.58% 29.84%      0.11s  1.58%  runtime.memmove
+     0.10s  1.43% 31.28%      0.10s  1.43%  internal/sync.(*Mutex).Unlock (inline)
+     0.08s  1.15% 32.42%      0.12s  1.72%  regexp.(*Regexp).tryBacktrack
+     0.08s  1.15% 33.57%      0.08s  1.15%  runtime.nextFreeFast (inline)
+     0.07s  1.00% 34.58%      0.38s  5.45%  runtime.mallocgc
+     0.07s  1.00% 35.58%      0.07s  1.00%  time.runtimeNow
+     0.05s  0.72% 36.30%      0.05s  0.72%  internal/runtime/maps.ctrlGroup.matchH2 (inline)
+     0.05s  0.72% 37.02%      0.05s  0.72%  internal/runtime/maps.memHashAES
+     0.05s  0.72% 37.73%      0.06s  0.86%  runtime.mallocgcSmallScanNoHeaderSC2
+     0.04s  0.57% 38.31%      0.16s  2.30%  fmt.(*pp).doPrintf
+     0.04s  0.57% 38.88%      0.04s  0.57%  memeqbody
+     0.04s  0.57% 39.45%      0.06s  0.86%  runtime.lock2
+     0.04s  0.57% 40.03%      0.04s  0.57%  runtime.mallocgcSmallNoScanSC2
+     0.04s  0.57% 40.60%      0.05s  0.72%  runtime.mallocgcSmallScanNoHeaderSC4

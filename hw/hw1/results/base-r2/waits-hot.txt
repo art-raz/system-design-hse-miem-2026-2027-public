@@ -1,0 +1,4 @@
+    346 Lock:tuple
+     19 Lock:transactionid
+      6 CPU
+      2 IO:WALSync

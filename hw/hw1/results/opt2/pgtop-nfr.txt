@@ -1,0 +1,9 @@
+ calls | total_ms | mean_ms |                                           query                                            
+-------+----------+---------+--------------------------------------------------------------------------------------------
+  8179 |   1134.3 |    0.14 | /* booking.next_sector_ordinal */ SELECT coalesce(min(rn) FILTER (WHERE ordinal > rn), cou
+  6957 |    797.7 |    0.11 | /* booking.insert_hold */ INSERT INTO holds (id, event_id, seat_id, user_id, status, expir
+  8402 |    483.2 |    0.06 | /* queue.insert_admission */ INSERT INTO admissions (token, event_id, user_id, issued_at, 
+  7947 |    341.6 |    0.04 | /* catalog.projection_upsert */ INSERT INTO catalog_seat_state (event_id, seat_id, sector_
+  8402 |    260.9 |    0.03 | /* catalog.get_seat */ SELECT s.id, s.sector_id, sec.venue_id, s.row_no, s.seat_no FROM se
+(5 rows)
+

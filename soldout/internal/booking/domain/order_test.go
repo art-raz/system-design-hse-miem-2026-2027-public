@@ -30,6 +30,23 @@ func TestNewOrder_OK(t *testing.T) {
 	}
 }
 
+func TestNewOrder_SumOfHoldPrices(t *testing.T) {
+	now := time.Now()
+	user, event := uuid.New(), uuid.New()
+	p := Pricing{BasePriceMinor: 500000, StepSeats: 2, StepPct: 10}
+	holds := holdsFor(user, event, now, 3)
+	holds[0].SetPrice(p, 2) // 500000
+	holds[1].SetPrice(p, 3) // 550000
+	// третий hold без цены — сектор без политики, цена по умолчанию
+	o, err := NewOrder(holds, user, "k", 100, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o.AmountMinor != 500000+550000+100 {
+		t.Fatalf("сумма заказа %d, ожидалось %d", o.AmountMinor, 500000+550000+100)
+	}
+}
+
 func TestNewOrder_Rules(t *testing.T) {
 	now := time.Now()
 	user, event := uuid.New(), uuid.New()
