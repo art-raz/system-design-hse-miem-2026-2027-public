@@ -5,6 +5,9 @@
 //	I3  у каждого paid заказа есть ticket на каждую позицию
 //	I4  у пользователя ≤ 4 билетов на мероприятие
 //	I5  (с занятия 3) каждому paid заказу соответствует ровно одна notification — включается флагом -i5
+//	I7  (HW1, V2) динамическая цена: сумма заказа = Σ цен hold'ов, цена hold = цена его порядкового номера,
+//	    порядковый номер уникален среди active и confirmed hold'ов сектора
+//	I8  (HW1, V2) сектор, записанный в hold, совпадает с сектором его места (иначе уникальность номера не действует)
 //
 // Выход: таблица; код возврата 1 при нарушении.
 package main
@@ -45,6 +48,30 @@ var invariants = []invariant{
 			SELECT o.user_id, o.event_id FROM tickets t JOIN orders o ON o.id = t.order_id
 			GROUP BY o.user_id, o.event_id HAVING count(*) > 4
 		) d`},
+	{"I7", "динамическая цена: сумма заказа = Σ цен hold'ов, цена = цена номера, номер уникален в секторе", `
+		SELECT
+			(SELECT count(*) FROM (
+				SELECT o.id FROM orders o
+				JOIN order_items oi ON oi.order_id = o.id
+				JOIN holds h ON h.id = oi.hold_id
+				GROUP BY o.id, o.amount
+				HAVING count(h.price_minor) = count(*) AND round(o.amount * 100) <> sum(h.price_minor)) amount)
+		+ (SELECT count(*) FROM holds h
+				JOIN seats s ON s.id = h.seat_id
+				JOIN catalog.sector_pricing p ON p.event_id = h.event_id AND p.sector_id = s.sector_id
+				WHERE h.ordinal IS NULL OR h.price_minor IS NULL
+					OR h.price_minor <> floor(p.base_price_minor::numeric
+						* (100 + p.step_pct)::numeric ^ ((h.ordinal - 1) / p.step_seats)
+						/ 100::numeric ^ ((h.ordinal - 1) / p.step_seats)))
+		+ (SELECT count(*) FROM (
+				SELECT h.event_id, s.sector_id, h.ordinal FROM holds h
+				JOIN seats s ON s.id = h.seat_id
+				JOIN catalog.sector_pricing p ON p.event_id = h.event_id AND p.sector_id = s.sector_id
+				WHERE h.status IN ('active', 'confirmed')
+				GROUP BY h.event_id, s.sector_id, h.ordinal HAVING count(*) > 1) dup)`},
+	{"I8", "sector_id каждого hold совпадает с сектором его места", `
+		SELECT count(*) FROM holds h JOIN seats s ON s.id = h.seat_id
+		WHERE h.sector_id IS DISTINCT FROM s.sector_id`},
 }
 
 var invariantI6 = invariant{"I6", "проекция карты (catalog_seat_state) совпадает с истиной (holds) — с занятия 2", `

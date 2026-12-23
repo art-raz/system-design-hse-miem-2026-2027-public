@@ -1,0 +1,25 @@
+File: base
+Build ID: 854491ad461722af144a8b66f772798967915844
+Type: cpu
+Time: 2026-12-23 23:20:30 MSK
+Duration: 20s, Total samples = 7.20s (36.00%)
+Showing nodes accounting for 4.72s, 65.56% of 7.20s total
+Dropped 490 nodes (cum <= 0.04s)
+      flat  flat%   sum%        cum   cum%
+     1.50s 20.83% 20.83%      1.50s 20.83%  internal/runtime/syscall/linux.Syscall6
+     0.33s  4.58% 25.42%      0.33s  4.58%  runtime.futex
+     0.12s  1.67% 27.08%      0.13s  1.81%  context.value
+     0.12s  1.67% 28.75%      0.12s  1.67%  runtime.memmove
+     0.08s  1.11% 29.86%      0.09s  1.25%  runtime.lock2
+     0.07s  0.97% 30.83%      0.14s  1.94%  regexp.(*Regexp).tryBacktrack
+     0.06s  0.83% 31.67%      0.06s  0.83%  internal/runtime/maps.ctrlGroup.matchH2 (inline)
+     0.06s  0.83% 32.50%      0.06s  0.83%  internal/runtime/maps.h2 (inline)
+     0.06s  0.83% 33.33%      0.06s  0.83%  memeqbody
+     0.06s  0.83% 34.17%      0.10s  1.39%  runtime.selectgo
+     0.05s  0.69% 34.86%      5.09s 70.69%  net/http.HandlerFunc.ServeHTTP
+     0.05s  0.69% 35.56%      0.05s  0.69%  runtime.casgstatus
+     0.05s  0.69% 36.25%      0.07s  0.97%  runtime.mallocgcSmallScanNoHeaderSC4
+     0.05s  0.69% 36.94%      0.13s  1.81%  runtime.mapaccess2_faststr
+     0.05s  0.69% 37.64%      0.05s  0.69%  runtime.nextFreeFast (inline)
+     0.05s  0.69% 38.33%      0.05s  0.69%  time.runtimeNow
+     0.04s  0.56% 38.89%      0.35s  4.86%  github.com/jackc/pgx/v5/pgproto3.(*Frontend).Receive

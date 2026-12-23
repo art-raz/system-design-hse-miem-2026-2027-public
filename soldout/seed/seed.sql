@@ -5,6 +5,7 @@
 --   event i  : 10000000-0000-4000-8000-00000000000i
 --   venue i  : 20000000-0000-4000-8000-00000000000i
 --   seat id  : (i-1)*N + (sector_idx-1)*1000 + номер места в секторе (1..1000)
+-- Мероприятие 3 (HW1, V2): продажи открыты, у всех секторов динамическая цена (база 5 000 ₽, +5 % каждые 200 мест).
 -- Скрипт идемпотентен относительно повторного запуска только при пустой таблице events (проверяет приложение).
 
 DO $$
@@ -54,8 +55,12 @@ BEGIN
                 venue_id,
                 now() + (ev * 30 || ' days')::interval,
                 now() - interval '1 hour',
-                CASE WHEN ev = 3 THEN 'scheduled' ELSE 'open' END);
+                'open');
     END LOOP;
+
+    INSERT INTO catalog.sector_pricing (event_id, sector_id, base_price_minor, step_seats, step_pct)
+    SELECT '10000000-0000-4000-8000-000000000003'::uuid, sec.id, 500000, 200, 5
+    FROM sectors sec WHERE sec.venue_id = '20000000-0000-4000-8000-000000000003'::uuid;
 END $$;
 
 ANALYZE venues; ANALYZE sectors; ANALYZE seats; ANALYZE events;

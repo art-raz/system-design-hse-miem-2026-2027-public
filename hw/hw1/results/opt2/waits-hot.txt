@@ -1,0 +1,6 @@
+    301 Lock:tuple
+     19 Lock:transactionid
+     11 Lock:advisory
+      8 CPU
+      2 IO:WALSync
+      2 Client:ClientRead

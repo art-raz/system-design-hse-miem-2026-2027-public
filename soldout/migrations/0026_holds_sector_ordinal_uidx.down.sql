@@ -1,0 +1,1 @@
+DROP INDEX CONCURRENTLY IF EXISTS holds_sector_ordinal_uidx

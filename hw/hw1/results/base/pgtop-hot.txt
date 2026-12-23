@@ -1,0 +1,9 @@
+ calls | total_ms  | mean_ms |                                           query                                            
+-------+-----------+---------+--------------------------------------------------------------------------------------------
+ 19168 | 1079623.5 |   56.32 | /* booking.sector_pricing_for_update */ SELECT base_price_minor, step_seats, step_pct FROM
+ 30082 |   31363.4 |    1.04 | /* catalog.bump_sector_version */ INSERT INTO catalog_sector_version (event_id, sector_id,
+ 19168 |    6011.3 |    0.31 | /* booking.count_sector_taken */ SELECT count(*) FROM holds WHERE event_id = $1 AND seat_i
+ 17986 |    2657.5 |    0.15 | /* booking.insert_hold */ INSERT INTO holds (id, event_id, seat_id, user_id, status, expir
+ 17486 |    1266.9 |    0.07 | /* booking.update_hold */ UPDATE holds SET status = $2, expires_at = $3 WHERE id = $1
+(5 rows)
+

@@ -1,0 +1,6 @@
+    339 Lock:tuple
+     20 Lock:transactionid
+      5 IO:WALSync
+      2 Client:ClientRead
+      1 LWLock:WALWrite
+      1 CPU

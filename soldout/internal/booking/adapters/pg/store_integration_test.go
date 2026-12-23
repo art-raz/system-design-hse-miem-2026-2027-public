@@ -3,6 +3,7 @@ package pg_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"sync"
 	"testing"
@@ -16,6 +17,7 @@ import (
 	bookingpg "github.com/nikolaysavelev/soldout/internal/booking/adapters/pg"
 	"github.com/nikolaysavelev/soldout/internal/booking/api"
 	"github.com/nikolaysavelev/soldout/internal/booking/app"
+	"github.com/nikolaysavelev/soldout/internal/booking/domain"
 	catalogapi "github.com/nikolaysavelev/soldout/internal/catalog/api"
 	"github.com/nikolaysavelev/soldout/internal/platform/db"
 	queueapi "github.com/nikolaysavelev/soldout/internal/queue/api"
@@ -29,31 +31,7 @@ func TestConcurrentHolds_ExactlyOneWins(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
-
-	pgc, err := tcpostgres.Run(ctx, "postgres:17-alpine",
-		tcpostgres.WithDatabase("soldout"), tcpostgres.WithUsername("soldout"), tcpostgres.WithPassword("soldout"),
-		testcontainers.WithWaitStrategy(wait.ForLog("database system is ready to accept connections").WithOccurrence(2).WithStartupTimeout(60*time.Second)),
-	)
-	if err != nil {
-		t.Fatalf("postgres container: %v", err)
-	}
-	t.Cleanup(func() { _ = pgc.Terminate(context.Background()) })
-
-	url, err := pgc.ConnectionString(ctx, "sslmode=disable")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := db.Migrate(ctx, url, slog.Default()); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
-	pool, err := db.NewPool(ctx, url, db.PoolOptions{MaxConns: 50}, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(pool.Close)
-	if err := db.Seed(ctx, pool, 3000, nil); err != nil {
-		t.Fatalf("seed: %v", err)
-	}
+	pool := startPostgres(ctx, t)
 
 	eventID := uuid.MustParse("10000000-0000-4000-8000-000000000001")
 	venueID := uuid.MustParse("20000000-0000-4000-8000-000000000001")
@@ -157,6 +135,135 @@ func TestConcurrentHolds_ExactlyOneWins(t *testing.T) {
 	}
 }
 
+// V2: конкурентные hold'ы в секторе с динамической ценой получают разные порядковые номера 1..n,
+// цена каждого равна цене его номера, сумма заказа равна сумме цен hold'ов.
+func TestDynamicPrice_ConcurrentHoldsGetDistinctOrdinals(t *testing.T) {
+	if testing.Short() {
+		t.Skip("интеграционный тест: нужен Docker (пропуск с -short)")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+	pool := startPostgres(ctx, t)
+
+	eventID := uuid.MustParse("10000000-0000-4000-8000-000000000003")
+	venueID := uuid.MustParse("20000000-0000-4000-8000-000000000003")
+	sectorID := seedSectorID(6001)
+	// ступень 5 мест, +10 %: 30 hold'ов пересекают пять границ ступени
+	if _, err := pool.Exec(ctx, "/* test */ UPDATE catalog.sector_pricing SET step_seats = 5, step_pct = 10 WHERE event_id = $1 AND sector_id = $2", eventID, sectorID); err != nil {
+		t.Fatal(err)
+	}
+	pricing := domain.Pricing{BasePriceMinor: 500000, StepSeats: 5, StepPct: 10}
+	svc := app.New(bookingpg.New(pool), fakeCatalog{eventID: eventID, venueID: venueID}, fakeQueue{}, fakePayment{}, fakeTickets{},
+		app.Options{HoldTTL: time.Minute, TicketPriceMinor: 100}, slog.Default())
+
+	const workers = 30
+	var wg sync.WaitGroup
+	holds := make(chan api.Hold, workers)
+	for i := 0; i < workers; i++ {
+		wg.Add(1)
+		go func(seat int64) {
+			defer wg.Done()
+			h, err := svc.CreateHold(ctx, api.CreateHoldInput{EventID: eventID, SeatID: seat, UserID: uuid.New(), AdmissionToken: "ok"})
+			if err != nil {
+				t.Errorf("hold %d: %v", seat, err)
+				return
+			}
+			holds <- h
+		}(6001 + int64(i))
+	}
+	wg.Wait()
+	close(holds)
+	seen := map[int]bool{}
+	for h := range holds {
+		if h.Ordinal == nil || h.PriceMinor == nil {
+			t.Fatalf("у hold нет цены: %+v", h)
+		}
+		if seen[*h.Ordinal] {
+			t.Fatalf("порядковый номер %d выдан дважды", *h.Ordinal)
+		}
+		seen[*h.Ordinal] = true
+		if want := pricing.PriceFor(*h.Ordinal); *h.PriceMinor != want {
+			t.Fatalf("hold %d: цена %d, ожидалось %d", *h.Ordinal, *h.PriceMinor, want)
+		}
+	}
+	for k := 1; k <= workers; k++ {
+		if !seen[k] {
+			t.Fatalf("порядковый номер %d не выдан: %v", k, seen)
+		}
+	}
+
+	price, err := svc.SectorPrice(ctx, eventID, sectorID)
+	if err != nil || price.NextOrdinal != workers+1 || price.PriceMinor != pricing.PriceFor(workers+1) {
+		t.Fatalf("цена следующего места: %+v %v", price, err)
+	}
+	if _, err := svc.SectorPrice(ctx, uuid.MustParse("10000000-0000-4000-8000-000000000001"), seedSectorID(1)); !errors.Is(err, api.ErrNoPricing) {
+		t.Fatalf("сектор без политики: ожидался ErrNoPricing, получено %v", err)
+	}
+
+	user := uuid.New()
+	h1, err := svc.CreateHold(ctx, api.CreateHoldInput{EventID: eventID, SeatID: 6100, UserID: user, AdmissionToken: "ok"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h2, err := svc.CreateHold(ctx, api.CreateHoldInput{EventID: eventID, SeatID: 6101, UserID: user, AdmissionToken: "ok"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	order, _, err := svc.CreateOrder(ctx, api.CreateOrderInput{HoldIDs: []uuid.UUID{h1.ID, h2.ID}, UserID: user, IdempotencyKey: "v2-1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if order.AmountMinor != *h1.PriceMinor+*h2.PriceMinor {
+		t.Fatalf("сумма заказа %d, ожидалось %d", order.AmountMinor, *h1.PriceMinor+*h2.PriceMinor)
+	}
+	paid, err := svc.PayOrder(ctx, api.PayOrderInput{OrderID: order.ID})
+	if err != nil || paid.AmountMinor != order.AmountMinor {
+		t.Fatalf("оплата: %+v %v", paid, err)
+	}
+}
+
+// V2: отмененный hold освобождает свой номер. Следующий hold занимает именно его, а не номер живого hold'а.
+func TestDynamicPrice_ReleasedOrdinalIsReused(t *testing.T) {
+	if testing.Short() {
+		t.Skip("интеграционный тест: нужен Docker (пропуск с -short)")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+	pool := startPostgres(ctx, t)
+
+	eventID := uuid.MustParse("10000000-0000-4000-8000-000000000003")
+	venueID := uuid.MustParse("20000000-0000-4000-8000-000000000003")
+	svc := app.New(bookingpg.New(pool), fakeCatalog{eventID: eventID, venueID: venueID}, fakeQueue{}, fakePayment{}, fakeTickets{},
+		app.Options{HoldTTL: time.Minute, TicketPriceMinor: 100}, slog.Default())
+	hold := func(seat int64) api.Hold {
+		h, err := svc.CreateHold(ctx, api.CreateHoldInput{EventID: eventID, SeatID: seat, UserID: uuid.New(), AdmissionToken: "ok"})
+		if err != nil {
+			t.Fatalf("hold %d: %v", seat, err)
+		}
+		return h
+	}
+
+	first := hold(6001)
+	hold(6002)
+	hold(6003)
+	if err := svc.ReleaseHold(ctx, first.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := *hold(6004).Ordinal; got != 1 {
+		t.Fatalf("после отмены ожидался номер 1, получен %d", got)
+	}
+	if got := *hold(6005).Ordinal; got != 4 {
+		t.Fatalf("без пропусков ожидался номер 4, получен %d", got)
+	}
+}
+
+// seedSectorID — id сектора места по схеме seed (3 000 мест на мероприятие, 1 000 в секторе).
+func seedSectorID(seatID int64) uuid.UUID {
+	event := (seatID-1)/3000 + 1
+	sector := (seatID-1)%3000/1000 + 1
+	return uuid.MustParse(fmt.Sprintf("30000000-0000-4000-8000-%012x", event*1000+sector))
+}
+
 type fakeCatalog struct{ eventID, venueID uuid.UUID }
 
 func (f fakeCatalog) ListEvents(context.Context) ([]catalogapi.Event, error) { return nil, nil }
@@ -167,7 +274,7 @@ func (f fakeCatalog) GetEvent(_ context.Context, id uuid.UUID) (catalogapi.Event
 	return catalogapi.Event{ID: id, VenueID: f.venueID, SalesState: catalogapi.SalesOpen}, nil
 }
 func (f fakeCatalog) GetSeat(_ context.Context, seatID int64) (catalogapi.Seat, error) {
-	return catalogapi.Seat{ID: seatID, VenueID: f.venueID}, nil
+	return catalogapi.Seat{ID: seatID, VenueID: f.venueID, SectorID: seedSectorID(seatID)}, nil
 }
 func (f fakeCatalog) SeatMap(context.Context, uuid.UUID) (catalogapi.SeatMap, error) {
 	return catalogapi.SeatMap{}, nil
@@ -180,6 +287,36 @@ func (f fakeCatalog) CreateEvent(context.Context, catalogapi.CreateEventInput) (
 }
 func (f fakeCatalog) OpenSales(context.Context, uuid.UUID) (catalogapi.Event, error) {
 	return catalogapi.Event{}, nil
+}
+
+// startPostgres поднимает PostgreSQL 17 в контейнере, применяет миграции и seed (3 × 3 000 мест).
+func startPostgres(ctx context.Context, t *testing.T) *db.Pool {
+	t.Helper()
+	pgc, err := tcpostgres.Run(ctx, "postgres:17-alpine",
+		tcpostgres.WithDatabase("soldout"), tcpostgres.WithUsername("soldout"), tcpostgres.WithPassword("soldout"),
+		testcontainers.WithWaitStrategy(wait.ForLog("database system is ready to accept connections").WithOccurrence(2).WithStartupTimeout(60*time.Second)),
+	)
+	if err != nil {
+		t.Fatalf("postgres container: %v", err)
+	}
+	t.Cleanup(func() { _ = pgc.Terminate(context.Background()) })
+
+	url, err := pgc.ConnectionString(ctx, "sslmode=disable")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Migrate(ctx, url, slog.Default()); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	pool, err := db.NewPool(ctx, url, db.PoolOptions{MaxConns: 50}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	if err := db.Seed(ctx, pool, 3000, nil); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+	return pool
 }
 
 type fakeQueue struct{}

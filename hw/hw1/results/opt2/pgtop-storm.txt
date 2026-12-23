@@ -1,0 +1,9 @@
+ calls  | total_ms | mean_ms |                                           query                                            
+--------+----------+---------+--------------------------------------------------------------------------------------------
+ 151875 |   7604.0 |    0.05 | /* queue.insert_admission */ INSERT INTO admissions (token, event_id, user_id, issued_at, 
+ 151875 |   3891.8 |    0.03 | /* catalog.get_seat */ SELECT s.id, s.sector_id, sec.venue_id, s.row_no, s.seat_no FROM se
+  19985 |   2675.3 |    0.13 | /* booking.insert_hold */ INSERT INTO holds (id, event_id, seat_id, user_id, status, expir
+ 151875 |   1897.1 |    0.01 | /* booking.seat_taken */ SELECT status FROM holds WHERE event_id = $1 AND seat_id = $2 AND
+ 306671 |   1894.5 |    0.01 | /* catalog.get_event */ SELECT id, name, venue_id, starts_at, sales_open_at, sales_state F
+(5 rows)
+

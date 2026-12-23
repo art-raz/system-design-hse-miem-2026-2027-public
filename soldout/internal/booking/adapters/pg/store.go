@@ -81,24 +81,70 @@ func (q *queries) CountUserHolds(ctx context.Context, eventID, userID uuid.UUID)
 	return n, nil
 }
 
-// SeatSold — есть ли подтверждённый hold на место (с шага A — по индексу holds_taken_uidx).
-func (q *queries) SeatSold(ctx context.Context, eventID uuid.UUID, seatID int64) (bool, error) {
-	var sold bool
-	err := q.db.QueryRow(ctx, `/* booking.seat_sold */
-		SELECT EXISTS (SELECT 1 FROM holds WHERE event_id = $1 AND seat_id = $2 AND status = 'confirmed')`,
-		eventID, seatID).Scan(&sold)
-	if err != nil {
-		return false, fmt.Errorf("booking/pg: seat sold: %w", err)
+// SeatTaken — статус занятости места (по индексу holds_taken_uidx, не более одной строки).
+func (q *queries) SeatTaken(ctx context.Context, eventID uuid.UUID, seatID int64) (api.SeatState, error) {
+	var status api.HoldStatus
+	err := q.db.QueryRow(ctx, `/* booking.seat_taken */
+		SELECT status FROM holds WHERE event_id = $1 AND seat_id = $2 AND status IN ('active', 'confirmed')`,
+		eventID, seatID).Scan(&status)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return "", nil
+	case err != nil:
+		return "", fmt.Errorf("booking/pg: seat taken: %w", err)
+	case status == api.HoldConfirmed:
+		return api.SeatStateSold, nil
 	}
-	return sold, nil
+	return api.SeatStateHeld, nil
+}
+
+// SectorPricingForUpdate — ценовая политика сектора с блокировкой строки до конца транзакции; ok=false — политики нет.
+func (q *queries) SectorPricingForUpdate(ctx context.Context, eventID, sectorID uuid.UUID) (domain.Pricing, bool, error) {
+	return q.sectorPricing(ctx, "booking.sector_pricing_for_update", " FOR UPDATE", eventID, sectorID)
+}
+
+// SectorPricing — ценовая политика сектора без блокировки.
+func (q *queries) SectorPricing(ctx context.Context, eventID, sectorID uuid.UUID) (domain.Pricing, bool, error) {
+	return q.sectorPricing(ctx, "booking.sector_pricing", "", eventID, sectorID)
+}
+
+func (q *queries) sectorPricing(ctx context.Context, name, lock string, eventID, sectorID uuid.UUID) (domain.Pricing, bool, error) {
+	var p domain.Pricing
+	err := q.db.QueryRow(ctx, "/* "+name+" */ SELECT base_price_minor, step_seats, step_pct FROM catalog.sector_pricing WHERE event_id = $1 AND sector_id = $2"+lock,
+		eventID, sectorID).Scan(&p.BasePriceMinor, &p.StepSeats, &p.StepPct)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return p, false, nil
+	}
+	if err != nil {
+		return p, false, fmt.Errorf("booking/pg: sector pricing: %w", err)
+	}
+	return p, true, nil
+}
+
+// NextSectorOrdinal — наименьший свободный порядковый номер среди active и confirmed hold'ов сектора.
+// Отмененные и истекшие hold'ы освобождают свой номер: count+1 выдавал бы после отмены уже занятый номер.
+// Читает только индекс holds_sector_ordinal_uidx, не больше вместимости сектора строк.
+func (q *queries) NextSectorOrdinal(ctx context.Context, eventID, sectorID uuid.UUID) (int, error) {
+	var n int
+	err := q.db.QueryRow(ctx, `/* booking.next_sector_ordinal */
+		SELECT coalesce(min(rn) FILTER (WHERE ordinal > rn), count(*) + 1)
+		FROM (
+			SELECT ordinal, row_number() OVER (ORDER BY ordinal) AS rn FROM holds
+			WHERE event_id = $1 AND sector_id = $2 AND status IN ('active', 'confirmed') AND ordinal IS NOT NULL
+		) t`,
+		eventID, sectorID).Scan(&n)
+	if err != nil {
+		return 0, fmt.Errorf("booking/pg: next sector ordinal: %w", err)
+	}
+	return n, nil
 }
 
 // InsertHold — новый hold; нарушение uniq_active_hold / holds_taken_uidx → ErrSeatHeld.
 func (q *queries) InsertHold(ctx context.Context, h domain.Hold) error {
 	_, err := q.db.Exec(ctx, `/* booking.insert_hold */
-		INSERT INTO holds (id, event_id, seat_id, user_id, status, expires_at, created_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-		h.ID, h.EventID, h.SeatID, h.UserID, h.Status, h.ExpiresAt, h.CreatedAt)
+		INSERT INTO holds (id, event_id, seat_id, user_id, status, expires_at, created_at, price_minor, ordinal, sector_id)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+		h.ID, h.EventID, h.SeatID, h.UserID, h.Status, h.ExpiresAt, h.CreatedAt, h.PriceMinor, h.Ordinal, h.SectorID)
 	if db.IsUniqueViolation(err, "") {
 		return api.ErrSeatHeld
 	}
@@ -108,11 +154,11 @@ func (q *queries) InsertHold(ctx context.Context, h domain.Hold) error {
 	return nil
 }
 
-const holdCols = "id, event_id, seat_id, user_id, status, expires_at, created_at"
+const holdCols = "id, event_id, seat_id, user_id, status, expires_at, created_at, price_minor, ordinal"
 
 func scanHold(row pgx.Row) (domain.Hold, error) {
 	var h domain.Hold
-	err := row.Scan(&h.ID, &h.EventID, &h.SeatID, &h.UserID, &h.Status, &h.ExpiresAt, &h.CreatedAt)
+	err := row.Scan(&h.ID, &h.EventID, &h.SeatID, &h.UserID, &h.Status, &h.ExpiresAt, &h.CreatedAt, &h.PriceMinor, &h.Ordinal)
 	return h, err
 }
 

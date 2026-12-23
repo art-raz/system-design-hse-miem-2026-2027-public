@@ -1,0 +1,9 @@
+ calls  | total_ms | mean_ms |                                           query                                            
+--------+----------+---------+--------------------------------------------------------------------------------------------
+  75098 | 151362.6 |    2.02 | /* booking.lock_seat */ SELECT pg_advisory_xact_lock(hashtext($1::text), $2::int)
+  75098 |   3888.5 |    0.05 | /* queue.insert_admission */ INSERT INTO admissions (token, event_id, user_id, issued_at, 
+  75098 |   1776.1 |    0.02 | /* catalog.get_seat */ SELECT s.id, s.sector_id, sec.venue_id, s.row_no, s.seat_no FROM se
+ 150196 |    924.9 |    0.01 | /* catalog.get_event */ SELECT id, name, venue_id, starts_at, sales_open_at, sales_state F
+  75098 |    747.0 |    0.01 | /* booking.seat_taken */ SELECT status FROM holds WHERE event_id = $1 AND seat_id = $2 AND
+(5 rows)
+

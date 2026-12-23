@@ -1,0 +1,25 @@
+File: opt2
+Build ID: a72578782364fd3272112e938dabd04a4b2222c9
+Type: cpu
+Time: 2026-12-23 23:15:07 MSK
+Duration: 20s, Total samples = 8.22s (41.10%)
+Showing nodes accounting for 5.11s, 62.17% of 8.22s total
+Dropped 507 nodes (cum <= 0.04s)
+      flat  flat%   sum%        cum   cum%
+     1.53s 18.61% 18.61%      1.53s 18.61%  internal/runtime/syscall/linux.Syscall6
+     0.13s  1.58% 20.19%      0.14s  1.70%  context.value
+     0.10s  1.22% 21.41%      0.10s  1.22%  runtime.futex
+     0.10s  1.22% 22.63%      0.10s  1.22%  time.runtimeNow
+     0.09s  1.09% 23.72%      0.09s  1.09%  runtime.memmove
+     0.09s  1.09% 24.82%      0.09s  1.09%  runtime.nanotime (inline)
+     0.07s  0.85% 25.67%      0.40s  4.87%  github.com/jackc/pgx/v5/pgproto3.(*chunkReader).Next
+     0.07s  0.85% 26.52%      0.07s  0.85%  internal/runtime/atomic.(*Uint32).CompareAndSwap (inline)
+     0.07s  0.85% 27.37%      0.54s  6.57%  runtime.mallocgc
+     0.06s  0.73% 28.10%      0.15s  1.82%  github.com/jackc/pgx/v5/pgtype.(*Map).planScan
+     0.06s  0.73% 28.83%      0.06s  0.73%  internal/sync.(*Mutex).Unlock (inline)
+     0.06s  0.73% 29.56%      0.06s  0.73%  runtime.nextFreeFast (inline)
+     0.06s  0.73% 30.29%      0.09s  1.09%  runtime.selectgo
+     0.06s  0.73% 31.02%      0.08s  0.97%  runtime.tryDeferToSpanScan
+     0.05s  0.61% 31.63%      0.39s  4.74%  github.com/jackc/pgx/v5/pgconn.(*ResultReader).receiveMessage
+     0.05s  0.61% 32.24%      0.05s  0.61%  memeqbody
+     0.05s  0.61% 32.85%      0.13s  1.58%  net/http.(*chunkWriter).writeHeader

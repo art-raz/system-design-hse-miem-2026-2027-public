@@ -1,0 +1,6 @@
+    338 Lock:tuple
+     20 Lock:transactionid
+      8 CPU
+      6 IO:WALSync
+      2 Client:ClientRead
+      1 Timeout:VacuumDelay

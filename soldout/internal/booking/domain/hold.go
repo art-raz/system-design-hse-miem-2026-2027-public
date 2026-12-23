@@ -15,10 +15,14 @@ type Hold struct {
 	ID        uuid.UUID
 	EventID   uuid.UUID
 	SeatID    int64
+	SectorID  uuid.UUID // сектор места; заполняется при создании
 	UserID    uuid.UUID
 	Status    api.HoldStatus
 	ExpiresAt time.Time
 	CreatedAt time.Time
+	// HW1, V2: цена, зафиксированная в момент hold, и порядковый номер hold в секторе. nil — у сектора нет ценовой политики.
+	PriceMinor *int64
+	Ordinal    *int
 }
 
 // NewHold создаёт активный hold на ttl.
@@ -27,6 +31,12 @@ func NewHold(eventID uuid.UUID, seatID int64, userID uuid.UUID, now time.Time, t
 		ID: uuid.New(), EventID: eventID, SeatID: seatID, UserID: userID,
 		Status: api.HoldActive, ExpiresAt: now.Add(ttl), CreatedAt: now,
 	}
+}
+
+// SetPrice фиксирует порядковый номер в секторе и цену по политике.
+func (h *Hold) SetPrice(p Pricing, ordinal int) {
+	price := p.PriceFor(ordinal)
+	h.PriceMinor, h.Ordinal = &price, &ordinal
 }
 
 // IsExpired — срок удержания вышел (для active).
@@ -61,5 +71,6 @@ func CanHoldMore(current int) bool { return current < api.MaxTicketsPerUser }
 
 // ToAPI — DTO.
 func (h Hold) ToAPI() api.Hold {
-	return api.Hold{ID: h.ID, EventID: h.EventID, SeatID: h.SeatID, UserID: h.UserID, Status: h.Status, ExpiresAt: h.ExpiresAt, CreatedAt: h.CreatedAt}
+	return api.Hold{ID: h.ID, EventID: h.EventID, SeatID: h.SeatID, UserID: h.UserID, Status: h.Status, ExpiresAt: h.ExpiresAt, CreatedAt: h.CreatedAt,
+		PriceMinor: h.PriceMinor, Ordinal: h.Ordinal}
 }

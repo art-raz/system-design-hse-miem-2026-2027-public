@@ -1,0 +1,25 @@
+File: opt2
+Build ID: a72578782364fd3272112e938dabd04a4b2222c9
+Type: cpu
+Time: 2026-12-23 23:21:54 MSK
+Duration: 20s, Total samples = 8.53s (42.65%)
+Showing nodes accounting for 5s, 58.62% of 8.53s total
+Dropped 541 nodes (cum <= 0.04s)
+      flat  flat%   sum%        cum   cum%
+     1.85s 21.69% 21.69%      1.85s 21.69%  internal/runtime/syscall/linux.Syscall6
+     0.20s  2.34% 24.03%      0.21s  2.46%  context.value
+     0.10s  1.17% 25.21%      0.10s  1.17%  internal/sync.(*Mutex).Unlock (inline)
+     0.09s  1.06% 26.26%      0.17s  1.99%  regexp.(*Regexp).tryBacktrack
+     0.09s  1.06% 27.32%      0.09s  1.06%  runtime.futex
+     0.08s  0.94% 28.25%      0.08s  0.94%  time.runtimeNow
+     0.07s  0.82% 29.07%      0.07s  0.82%  runtime.memmove
+     0.06s   0.7% 29.78%      0.06s   0.7%  runtime.gopark
+     0.06s   0.7% 30.48%      0.08s  0.94%  runtime.lock2
+     0.05s  0.59% 31.07%      0.05s  0.59%  context.(*valueCtx).Done
+     0.05s  0.59% 31.65%      0.80s  9.38%  github.com/jackc/pgx/v5.(*ExtendedQueryBuilder).Build
+     0.05s  0.59% 32.24%      0.46s  5.39%  github.com/jackc/pgx/v5/pgconn.(*PgConn).peekMessage
+     0.05s  0.59% 32.83%      0.17s  1.99%  github.com/jackc/pgx/v5/pgtype.(*Map).planScan
+     0.05s  0.59% 33.41%      0.05s  0.59%  internal/runtime/maps.memHashAES
+     0.05s  0.59% 34.00%      0.05s  0.59%  runtime.(*timers).siftDown
+     0.05s  0.59% 34.58%      0.50s  5.86%  runtime.mallocgc
+     0.05s  0.59% 35.17%      0.05s  0.59%  runtime.nanotime (inline)

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: soldout API
-  version: "1.1.0-lesson-2"
+  version: "1.2.0-hw1-v2"
   description: |
     HTTP API системы продажи билетов `soldout` (модульный монолит, занятие 1).
     Аутентификации нет (появится на занятии 6 через Gravitee + Keycloak). Все мутирующие операции
@@ -75,6 +75,24 @@ paths:
         "304": { description: Не изменилось }
         "404": { $ref: "#/components/responses/Error" }
 
+  /v1/events/{id}/sectors/{sector_id}/price:
+    get:
+      tags: [booking]
+      summary: Цена следующего места сектора с динамической ценой (HW1, V2)
+      description: |
+        Цена k-го удержанного или проданного места сектора: `base * (1 + step_pct/100)^floor((k-1)/step_seats)`,
+        округление вниз до копейки. `next_ordinal` = наименьший номер, не занятый active и confirmed hold'ами сектора (номер отмененного hold'а выдается снова).
+        Цена справочная: hold фиксирует цену своего порядкового номера в момент создания.
+      parameters:
+        - { $ref: "#/components/parameters/UUIDPath" }
+        - name: sector_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/SectorPrice" } } } }
+        "404": { description: У сектора нет динамической цены (`no_pricing`) }
+
   /v1/events/{id}/seatmap/stream:
     get:
       tags: [catalog]
@@ -106,6 +124,9 @@ paths:
     post:
       tags: [booking]
       summary: Удержать место (hold на 10 минут)
+      description: |
+        В секторе с динамической ценой (HW1, V2) hold получает порядковый номер в секторе (`ordinal`) и цену этого номера
+        (`price_minor`); цена не меняется до оплаты. Сумма заказа равна сумме цен его hold'ов.
       parameters:
         - name: X-Admission-Token
           in: header
@@ -343,6 +364,19 @@ components:
         status: { type: string, enum: [active, released, confirmed] }
         expires_at: { type: string, format: date-time }
         created_at: { type: string, format: date-time }
+        price_minor: { type: integer, format: int64, description: "цена в копейках, зафиксированная в момент hold (только сектор с динамической ценой)" }
+        ordinal: { type: integer, description: "порядковый номер hold в секторе (только сектор с динамической ценой)" }
+    SectorPrice:
+      type: object
+      properties:
+        event_id: { type: string, format: uuid }
+        sector_id: { type: string, format: uuid }
+        next_ordinal: { type: integer }
+        price_minor: { type: integer, format: int64 }
+        price: { type: string, example: "5250.00" }
+        base_price_minor: { type: integer, format: int64 }
+        step_seats: { type: integer, example: 200 }
+        step_pct: { type: integer, example: 5 }
     Order:
       type: object
       properties:
@@ -351,7 +385,7 @@ components:
         user_id: { type: string, format: uuid }
         status: { type: string, enum: [pending, paid, failed, expired] }
         amount: { type: string, example: "5000.00" }
-        amount_minor: { type: integer, format: int64 }
+        amount_minor: { type: integer, format: int64, description: "сумма цен hold'ов заказа в копейках" }
         hold_ids: { type: array, items: { type: string, format: uuid } }
         seat_ids: { type: array, items: { type: integer, format: int64 } }
         created_at: { type: string, format: date-time }

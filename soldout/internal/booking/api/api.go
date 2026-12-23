@@ -97,6 +97,21 @@ type Hold struct {
 	Status    HoldStatus `json:"status"`
 	ExpiresAt time.Time  `json:"expires_at"`
 	CreatedAt time.Time  `json:"created_at"`
+	// HW1, V2: цена, зафиксированная в момент hold, и порядковый номер в секторе (только для секторов с ценовой политикой).
+	PriceMinor *int64 `json:"price_minor,omitempty"`
+	Ordinal    *int   `json:"ordinal,omitempty"`
+}
+
+// SectorPrice — GET /v1/events/{id}/sectors/{sector_id}/price: цена следующего места сектора.
+type SectorPrice struct {
+	EventID        uuid.UUID `json:"event_id"`
+	SectorID       uuid.UUID `json:"sector_id"`
+	NextOrdinal    int       `json:"next_ordinal"`
+	PriceMinor     int64     `json:"price_minor"`
+	Price          string    `json:"price"`
+	BasePriceMinor int64     `json:"base_price_minor"`
+	StepSeats      int       `json:"step_seats"`
+	StepPct        int       `json:"step_pct"`
 }
 
 // Order — заказ.
@@ -154,6 +169,7 @@ var (
 	ErrIdempotencyConflict = errors.New("booking: Idempotency-Key уже использован с другими параметрами")
 	ErrValidation          = errors.New("booking: некорректные данные")
 	ErrAdmissionRequired   = errors.New("booking: нужен действующий токен допуска (X-Admission-Token)")
+	ErrNoPricing           = errors.New("booking: у сектора нет динамической цены")
 )
 
 // PaymentGateway — порт к модулю payment (реализует payment/app).
@@ -210,4 +226,5 @@ type Service interface {
 	PayOrder(ctx context.Context, in PayOrderInput) (Order, error)
 	GetOrder(ctx context.Context, orderID uuid.UUID) (Order, error)
 	ListUserOrders(ctx context.Context, userID uuid.UUID) ([]Order, error)
+	SectorPrice(ctx context.Context, eventID, sectorID uuid.UUID) (SectorPrice, error)
 }

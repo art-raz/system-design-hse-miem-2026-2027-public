@@ -1,0 +1,9 @@
+ calls | total_ms | mean_ms |                                           query                                            
+-------+----------+---------+--------------------------------------------------------------------------------------------
+ 24451 | 963868.5 |   39.42 | /* booking.sector_pricing_for_update */ SELECT base_price_minor, step_seats, step_pct FROM
+ 26926 |  21377.3 |    0.79 | /* booking.lock_seat */ SELECT pg_advisory_xact_lock(hashtext($1::text), $2::int)
+ 23025 |  16349.5 |    0.71 | /* catalog.bump_sector_version */ INSERT INTO catalog_sector_version (event_id, sector_id,
+ 24451 |   5031.6 |    0.21 | /* booking.next_sector_ordinal */ SELECT coalesce(min(rn) FILTER (WHERE ordinal > rn), cou
+ 24451 |   3953.7 |    0.16 | /* booking.insert_hold */ INSERT INTO holds (id, event_id, seat_id, user_id, status, expir
+(5 rows)
+

@@ -26,8 +26,12 @@ import (
 type Tx interface {
 	LockSeat(ctx context.Context, eventID uuid.UUID, seatID int64) error
 	CountUserHolds(ctx context.Context, eventID, userID uuid.UUID) (int, error)
-	SeatSold(ctx context.Context, eventID uuid.UUID, seatID int64) (bool, error)
+	// SeatTaken — SeatStateHeld / SeatStateSold для занятого места, пустая строка для свободного.
+	SeatTaken(ctx context.Context, eventID uuid.UUID, seatID int64) (api.SeatState, error)
 	InsertHold(ctx context.Context, h domain.Hold) error
+	// HW1, V2: ценовая политика сектора с блокировкой строки (сериализует hold'ы сектора) и свободный порядковый номер сектора.
+	SectorPricingForUpdate(ctx context.Context, eventID, sectorID uuid.UUID) (domain.Pricing, bool, error)
+	NextSectorOrdinal(ctx context.Context, eventID, sectorID uuid.UUID) (int, error)
 	GetHoldsForUpdate(ctx context.Context, ids []uuid.UUID) ([]domain.Hold, error)
 	UpdateHold(ctx context.Context, h domain.Hold) error
 	HoldsInOpenOrders(ctx context.Context, ids []uuid.UUID) (bool, error)
@@ -47,6 +51,8 @@ type Store interface {
 	ListUserOrders(ctx context.Context, userID uuid.UUID) ([]domain.Order, error)
 	SeatStates(ctx context.Context, eventID uuid.UUID) (map[int64]api.SeatState, error)
 	SoldCount(ctx context.Context, eventID uuid.UUID) (int, error)
+	SectorPricing(ctx context.Context, eventID, sectorID uuid.UUID) (domain.Pricing, bool, error)
+	NextSectorOrdinal(ctx context.Context, eventID, sectorID uuid.UUID) (int, error)
 	ExpireHoldsBatch(ctx context.Context, now time.Time, limit int) ([]ReleasedHold, error)
 	ExpireOrders(ctx context.Context, now time.Time) (int64, error)
 	CountActiveHolds(ctx context.Context) (int64, error)
@@ -119,10 +125,22 @@ func (s *Service) CreateHold(ctx context.Context, in api.CreateHoldInput) (api.H
 	}
 
 	hold := domain.NewHold(in.EventID, in.SeatID, in.UserID, s.now(), s.opts.HoldTTL)
+	hold.SectorID = seat.SectorID
 	err = s.store.InTx(ctx, func(tx Tx) error {
 		// Сериализуем конкурентов на одно место. На L1 — без try-lock: очередь на «горячем» месте (см. занятие 2).
 		if err := tx.LockSeat(ctx, in.EventID, in.SeatID); err != nil {
 			return err
+		}
+		// Все отказы — до блокировки сектора: запрос на занятое место не должен стоять в очереди за ценой.
+		taken, err := tx.SeatTaken(ctx, in.EventID, in.SeatID)
+		if err != nil {
+			return err
+		}
+		switch taken {
+		case api.SeatStateSold:
+			return api.ErrSeatSold
+		case api.SeatStateHeld:
+			return api.ErrSeatHeld
 		}
 		n, err := tx.CountUserHolds(ctx, in.EventID, in.UserID)
 		if err != nil {
@@ -131,12 +149,18 @@ func (s *Service) CreateHold(ctx context.Context, in api.CreateHoldInput) (api.H
 		if !domain.CanHoldMore(n) {
 			return fmt.Errorf("%w: уже %d", api.ErrHoldLimit, n)
 		}
-		sold, err := tx.SeatSold(ctx, in.EventID, in.SeatID)
+		// V2: блокировка строки политики — последней, чтобы держать ее только на «номер → INSERT → COMMIT».
+		// Порядок «место → сектор» одинаков у всех транзакций, поэтому deadlock невозможен.
+		pricing, priced, err := tx.SectorPricingForUpdate(ctx, in.EventID, seat.SectorID)
 		if err != nil {
 			return err
 		}
-		if sold {
-			return api.ErrSeatSold
+		if priced {
+			ordinal, err := tx.NextSectorOrdinal(ctx, in.EventID, seat.SectorID)
+			if err != nil {
+				return err
+			}
+			hold.SetPrice(pricing, ordinal)
 		}
 		return tx.InsertHold(ctx, hold) // I1: uniq_active_hold → ErrSeatHeld
 	})
@@ -145,6 +169,26 @@ func (s *Service) CreateHold(ctx context.Context, in api.CreateHoldInput) (api.H
 	}
 	s.publishSeat(ctx, hold.EventID, hold.SeatID, api.SeatStateHeld, hold.ID)
 	return hold.ToAPI(), nil
+}
+
+// SectorPrice — цена следующего места сектора с динамической ценой (V2).
+func (s *Service) SectorPrice(ctx context.Context, eventID, sectorID uuid.UUID) (api.SectorPrice, error) {
+	pricing, priced, err := s.store.SectorPricing(ctx, eventID, sectorID)
+	if err != nil {
+		return api.SectorPrice{}, err
+	}
+	if !priced {
+		return api.SectorPrice{}, api.ErrNoPricing
+	}
+	next, err := s.store.NextSectorOrdinal(ctx, eventID, sectorID)
+	if err != nil {
+		return api.SectorPrice{}, err
+	}
+	price := pricing.PriceFor(next)
+	return api.SectorPrice{
+		EventID: eventID, SectorID: sectorID, NextOrdinal: next, PriceMinor: price, Price: domain.FormatMinor(price),
+		BasePriceMinor: pricing.BasePriceMinor, StepSeats: pricing.StepSeats, StepPct: pricing.StepPct,
+	}, nil
 }
 
 // publishSeat публикует SeatStateChanged после commit (карта зала — проекция в catalog).
